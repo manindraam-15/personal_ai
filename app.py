@@ -1,308 +1,308 @@
 
-import streamlit as st
 import os
 import base64
+from pathlib import Path
+
+from flask import Flask, request, jsonify, render_template_string
 from dotenv import load_dotenv
 from google import genai
 
-# --------------------------------
-# LOAD ENVIRONMENT VARIABLES
-# --------------------------------
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
 
-load_dotenv()
+app = Flask(__name__)
 
-API_KEY = os.getenv("GEMINI_API_KEY")
+MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 
-if not API_KEY:
-    try:
-        API_KEY = st.secrets["GEMINI_API_KEY"]
-    except Exception:
-        API_KEY = None
+# Load Spider background
+image_path = BASE_DIR / "photos" / "spider.jpg"
 
-# --------------------------------
-# PAGE CONFIGURATION
-# --------------------------------
-
-st.set_page_config(
-    page_title="MANINDRAAM THE KING",
-    page_icon="🤖",
-    layout="centered"
-)
-
-# --------------------------------
-# GEMINI API CONFIGURATION
-# --------------------------------
-
-if not API_KEY:
-    st.error("Gemini API key not found! Check your .env file.")
-    st.stop()
-
-client = genai.Client(
-    api_key=API_KEY,
-    http_options={"api_version": "v1beta"}
-)
-
-MODEL_NAME = "gemini-3.5-flash-lite"
-
-# --------------------------------
-# LOAD SPIDER BACKGROUND IMAGE
-# --------------------------------
-
-image_path = os.path.join("photos", "spider.jpg")
-
-if os.path.exists(image_path):
-
-    with open(image_path, "rb") as image_file:
-        encoded_image = base64.b64encode(
-            image_file.read()
-        ).decode()
-
-    background_css = f"""
-    background:
-        linear-gradient(
-            rgba(0, 0, 0, 0.55),
-            rgba(0, 0, 0, 0.70)
-        ),
-        url("data:image/jpeg;base64,{encoded_image}");
-    """
-
+if image_path.exists():
+    with open(image_path, "rb") as f:
+        image_data = base64.b64encode(f.read()).decode("utf-8")
+    background = f"url('data:image/jpeg;base64,{image_data}')"
 else:
-    background_css = """
-    background: linear-gradient(
-        -45deg,
-        #090014,
-        #101033,
-        #1a0640,
-        #001b35
-    );
-    """
+    background = "none"
 
-# --------------------------------
-# CUSTOM CSS DESIGN
-# --------------------------------
 
-st.markdown(f"""
+HTML = """
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MANINDRAAM THE KING</title>
+
 <style>
+* { box-sizing: border-box; }
 
-/* Spider Background */
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    color: white;
+    background:
+      linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,.82)),
+      {{ background }};
+    background-color: #090014;
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
+}
 
-.stApp {{
-    {background_css}
-    background-size: cover !important;
-    background-position: center center !important;
-    background-repeat: no-repeat !important;
-    background-attachment: fixed !important;
-}}
+.container {
+    max-width: 850px;
+    margin: auto;
+    padding: 25px 16px;
+}
 
-/* Main Content */
-
-.main .block-container {{
-    padding-top: 2rem;
-    padding-bottom: 2rem;
-}}
-
-/* Glowing Title */
-
-h1 {{
-    color: #ffffff !important;
+h1 {
     text-align: center;
+    text-shadow: 0 0 10px red, 0 0 30px red;
+}
 
-    text-shadow:
-        0 0 10px #ff0000,
-        0 0 25px #ff3333,
-        0 0 45px #990000;
-}}
+.subtitle {
+    text-align: center;
+    color: #ffbaba;
+}
 
-/* Caption */
-
-.stApp p {{
-    color: #ffffff;
-}}
-
-/* Glass Chat Messages */
-
-[data-testid="stChatMessage"] {{
-    background: rgba(0, 0, 0, 0.55);
-    backdrop-filter: blur(15px);
-
-    border: 1px solid rgba(255, 50, 50, 0.4);
-    border-radius: 18px;
-
+.chat-box {
+    height: 60vh;
+    overflow-y: auto;
     padding: 15px;
-    margin-bottom: 15px;
-
-    box-shadow: 0 0 20px rgba(255, 0, 0, 0.15);
-
-    transition: all 0.3s ease;
-}}
-
-/* Chat Hover Effect */
-
-[data-testid="stChatMessage"]:hover {{
-    transform: translateY(-3px);
-
-    border-color: #ff3333;
-
-    box-shadow:
-        0 0 25px rgba(255, 0, 0, 0.4);
-}}
-
-/* Chat Input */
-
-[data-testid="stChatInput"] {{
     border: 1px solid #ff3333;
-    border-radius: 20px;
+    border-radius: 18px;
+    background: rgba(0,0,0,.55);
+    box-shadow: 0 0 20px rgba(255,0,0,.25);
+}
 
-    box-shadow:
-        0 0 15px rgba(255, 0, 0, 0.3);
-}}
+.message {
+    padding: 13px;
+    margin: 12px 0;
+    border-radius: 13px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+}
 
-/* Buttons */
+.user {
+    background: rgba(100,0,0,.75);
+    border: 1px solid #ff4444;
+}
 
-.stButton button {{
-    background: rgba(120, 0, 0, 0.65);
-    color: white;
-    border: 1px solid #ff3333;
+.bot {
+    background: rgba(20,20,50,.85);
+    border: 1px solid #7777ff;
+}
+
+.controls {
+    display: flex;
+    gap: 10px;
+    margin-top: 15px;
+}
+
+input {
+    flex: 1;
+    min-width: 0;
+    padding: 15px;
     border-radius: 12px;
-    transition: 0.3s;
-}}
-
-.stButton button:hover {{
-    background: #990000;
+    border: 1px solid red;
+    background: #171020;
     color: white;
-    box-shadow: 0 0 15px #ff0000;
-}}
+    font-size: 16px;
+}
 
-/* Divider */
+button {
+    padding: 12px 18px;
+    border-radius: 12px;
+    border: 1px solid red;
+    background: #850000;
+    color: white;
+    cursor: pointer;
+}
 
-hr {{
-    border-color: rgba(255, 50, 50, 0.4);
-}}
+button:hover {
+    background: red;
+}
 
+#status {
+    color: #ffaaaa;
+    text-align: center;
+    padding: 10px;
+}
+
+footer {
+    text-align: center;
+    margin-top: 25px;
+    text-shadow: 0 0 10px red;
+}
 </style>
-""", unsafe_allow_html=True)
+</head>
 
-# --------------------------------
-# APPLICATION HEADER
-# --------------------------------
+<body>
+<div class="container">
 
-st.title("🤖 MANINDRAAM THE KING")
+<h1>🤖 MANINDRAAM THE KING</h1>
+<p class="subtitle">
+🔥 YOUR PERSONAL AI ASSISTANT | POWERED BY GEMINI AI
+</p>
 
-st.caption("🔥 YOUR PERSONAL AI ASSISTANT | POWERED BY GEMINI AI")
+<div class="chat-box" id="chatBox"></div>
 
-st.divider()
+<div id="status"></div>
 
-# --------------------------------
-# INITIALIZE CHAT HISTORY
-# --------------------------------
+<div class="controls">
+    <input id="userInput"
+           placeholder="Ask anything from Manindraam..."
+           autocomplete="off">
+    <button id="sendBtn" onclick="sendMessage()">SEND</button>
+</div>
 
-if "messages" not in st.session_state:
-    st.session_state.messages = []
+<div style="text-align:center;margin-top:15px">
+    <button onclick="clearChat()">🗑️ CLEAR CHAT</button>
+</div>
 
-# --------------------------------
-# CLEAR CHAT BUTTON
-# --------------------------------
+<footer>
+MADE WITH ❤️ BY MANINDRAAM P
+<br><br>
+👑 MANINDRAAM THE KING
+</footer>
 
-if st.button("🗑️ CLEAR CHAT"):
-    st.session_state.messages = []
-    st.rerun()
+</div>
 
-# --------------------------------
-# DISPLAY CHAT HISTORY
-# --------------------------------
+<script>
+let history = [];
 
-for message in st.session_state.messages:
+const chatBox = document.getElementById("chatBox");
+const input = document.getElementById("userInput");
+const statusText = document.getElementById("status");
+const sendBtn = document.getElementById("sendBtn");
 
-    with st.chat_message(message["role"]):
-        st.markdown(message["content"])
+function addMessage(role, content) {
+    const div = document.createElement("div");
+    div.className = "message " + role;
+    div.textContent = content;
+    chatBox.appendChild(div);
+    chatBox.scrollTop = chatBox.scrollHeight;
+}
 
-# --------------------------------
-# CHAT INPUT
-# --------------------------------
+async function sendMessage() {
+    const prompt = input.value.trim();
 
-prompt = st.chat_input("Ask anything from Manindraam...")
+    if (!prompt || sendBtn.disabled) return;
 
-if prompt:
+    history.push({role: "user", content: prompt});
+    addMessage("user", prompt);
 
-    # Save user message
-    st.session_state.messages.append({
-        "role": "user",
-        "content": prompt
-    })
+    input.value = "";
+    sendBtn.disabled = true;
+    statusText.textContent = "🔥 Gemini AI is thinking...";
 
-    # Display user message
-    with st.chat_message("user"):
-        st.markdown(prompt)
+    try {
+        const response = await fetch("/chat", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({history: history})
+        });
 
-    # Gemini AI Response
-    with st.chat_message("assistant"):
+        const data = await response.json();
 
-        with st.spinner("🔥 Genix AI is thinking..."):
+        if (!response.ok) {
+            throw new Error(data.error || "Request failed");
+        }
 
-            try:
+        history.push({
+            role: "assistant",
+            content: data.answer
+        });
 
-                # Prepare conversation history
-                conversation = []
+        addMessage("bot", data.answer);
 
-                for message in st.session_state.messages:
+    } catch (error) {
+        addMessage("bot", "Error: " + error.message);
+        history.pop();
+    }
 
-                    role = (
-                        "User"
-                        if message["role"] == "user"
-                        else "Assistant"
-                    )
+    statusText.textContent = "";
+    sendBtn.disabled = false;
+    input.focus();
+}
 
-                    conversation.append(
-                        f"{role}: {message['content']}"
-                    )
+function clearChat() {
+    history = [];
+    chatBox.innerHTML = "";
+    statusText.textContent = "";
+}
 
-                context = "\n\n".join(conversation)
+input.addEventListener("keydown", function(e) {
+    if (e.key === "Enter") sendMessage();
+});
+</script>
 
-                # Gemini Interactions API
-                response = client.interactions.create(
-                    model=MODEL_NAME,
-                    input=context
-                )
+</body>
+</html>
+"""
 
-                answer = response.output_text
 
-                if not answer:
-                    answer = "Sorry, I couldn't generate a response."
+@app.route("/", methods=["GET"])
+def home():
+    return render_template_string(
+        HTML,
+        background=background
+    )
 
-                # Display AI response
-                st.markdown(answer)
 
-                # Save AI response
-                st.session_state.messages.append({
-                    "role": "assistant",
-                    "content": answer
-                })
+@app.route("/chat", methods=["POST"])
+def chat():
+    try:
+        api_key = os.getenv("GEMINI_API_KEY")
 
-            except Exception as e:
+        if not api_key:
+            return jsonify({
+                "error": "Gemini API key is missing."
+            }), 500
 
-                st.error(f"Gemini API Error: {e}")
+        data = request.get_json(silent=True) or {}
+        messages = data.get("history", [])
 
-                # Remove failed user message
-                st.session_state.messages.pop()
+        if not isinstance(messages, list) or not messages:
+            return jsonify({"error": "No message provided."}), 400
 
-# --------------------------------
-# FOOTER
-# --------------------------------
+        conversation = []
 
-st.divider()
+        for message in messages[-20:]:
+            role = message.get("role", "")
+            content = str(message.get("content", ""))[:5000]
 
-st.markdown(
-    """
-    <div style="
-        text-align:center;
-        color:white;
-        text-shadow:0 0 10px red;
-        padding:10px;
-    ">
-        MADE WITH ❤️ BY MANINDRAAM P
-        <br>
-        👑 MANINDRAAM THE KING
-    </div>
-    """,
-    unsafe_allow_html=True
-)
+            if role in ("user", "assistant"):
+                name = "User" if role == "user" else "Assistant"
+                conversation.append(f"{name}: {content}")
+
+        context = "\n\n".join(conversation)
+
+        client = genai.Client(api_key=api_key)
+
+        response = client.models.generate_content(
+            model=MODEL_NAME,
+            contents=context
+        )
+
+        answer = response.text
+
+        if not answer:
+            answer = "Sorry, I couldn't generate a response."
+
+        return jsonify({"answer": answer})
+
+    except Exception as e:
+        print("Gemini Error:", str(e))
+        return jsonify({
+            "error": "Gemini API Error: " + str(e)
+        }), 500
+
+
+@app.route("/health")
+def health():
+    return jsonify({"status": "running"})
+
+
+if __name__ == "__main__":
+    app.run(debug=True)

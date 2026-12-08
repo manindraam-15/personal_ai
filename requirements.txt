@@ -1,3 +1,4 @@
-streamlit
-google-genai
+
+Flask
+google-genai>=3.2.0
 python-dotenv
